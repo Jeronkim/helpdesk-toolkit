@@ -53,6 +53,8 @@ def troubleshoot_internet():
         "4. Public IP replies": label(internet_ok),
         "5. DNS resolves a name": label(dns_ok),
     }
+    if configs is not None and not gateways:
+        info["3. Default gateway replies"] = "SKIPPED (no gateway found)"
 
     causes = []
     if internet_ok and dns_ok:

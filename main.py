@@ -118,6 +118,8 @@ class HelpdeskApp:
         style.theme_use("clam")
         style.configure("Vertical.TScrollbar", background=PANEL, troughcolor=BG,
                         arrowcolor=TEXT, bordercolor=BG)
+        style.map("Vertical.TScrollbar", background=[("disabled", PANEL), ("active", MUTED)],
+                  arrowcolor=[("disabled", MUTED)])
         scroll = ttk.Scrollbar(body, orient="vertical")
         scroll.pack(side="right", fill="y")
         self.output = tk.Text(body, bg=PANEL, fg=TEXT, font=(FONT, 10), wrap="word",
