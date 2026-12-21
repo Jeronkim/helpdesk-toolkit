@@ -8,12 +8,14 @@ from tkinter import filedialog, messagebox, ttk
 from modules.hardware_diagnostics import get_hardware_info
 from modules.network_diagnostics import get_network_info
 from modules.report_generator import build_report, save_report
+from modules.status import check_status, count_checks, findings, module_status
 from modules.system_info import get_system_info
 from modules.troubleshooting import troubleshoot_internet, troubleshoot_slow_pc
 
 BG, PANEL, TEXT, MUTED, ACCENT = "#1e1f22", "#2b2d31", "#e8e8e8", "#9a9da3", "#2563eb"
 COLORS = {"Passed": "#4ade80", "Failed": "#f87171", "Warning": "#fbbf24",
-          "Unavailable": "#c4b5fd", "Not run": MUTED}
+          "Unavailable": "#c4b5fd",
+          "Collected": "#93c5fd", "Not run": MUTED}
 FONT = "Segoe UI"
 
 CORE = ("system", "network", "hardware")  # what the dashboard runs
@@ -26,45 +28,13 @@ MODULES = {
 }
 
 
-def check_status(key, value):
-    """Status of one result line, or None if it is only information."""
-    value = str(value)
-    if "UNAVAILABLE" in value:
-        return "Unavailable"
-    if "FAIL" in value:
-        return "Failed"
-    if value == "PASS" or value.startswith("Success") or key.startswith("DNS lookup"):
-        return "Passed"
-    return None
-
-
-def findings(name, section):
-    """Warnings that should be counted as problems."""
-    if name == "internet_problem":  # its text explains results; it is not a warning
-        return []
-    return [w for w in section["warnings"]
-            if not w.startswith("No limit") and "confirmed diagnosis" not in w]
-
-
-def module_status(name, section):
-    if section is None:
-        return "Not run"
-    if not section["results"]:
-        return "Unavailable"
-    states = [check_status(k, v) for k, v in section["results"].items()]
-    if "Failed" in states:
-        return "Failed"
-    if "Warning" in states or findings(name, section):
-        return "Warning"
-    return "Unavailable" if "Unavailable" in states else "Passed"
-
-
 class HelpdeskApp:
     def __init__(self, root):
         self.root = root
         self.report = {}
         self.page = "dashboard"
         self.worker = None
+        self.last_run = ()  # modules collected by the latest run
         root.title("IT Helpdesk Toolkit")
         root.geometry("1000x650")
         root.minsize(850, 500)
@@ -104,12 +74,12 @@ class HelpdeskApp:
         self.counts = {}
         for column, state in enumerate(("Passed", "Failed", "Warning", "Unavailable")):
             card = tk.Frame(cards, bg=PANEL, padx=16, pady=8)
-            card.grid(row=0, column=column, sticky="ew", padx=(0, 8))
-            cards.columnconfigure(column, weight=1)
+            card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 8, 0))
+            cards.columnconfigure(column, weight=1, uniform="cards")
             self.counts[state] = tk.Label(card, bg=PANEL, fg=COLORS[state],
                                           font=(FONT, 22, "bold"))
             self.counts[state].pack(anchor="w")
-            label = "Warnings" if state == "Warning" else f"{state} checks"
+            label = {"Warning": "Warnings", "Unavailable": "Unavailable"}.get(state, f"{state} checks")
             tk.Label(card, text=label, bg=PANEL, fg=MUTED).pack(anchor="w")
 
         body = tk.Frame(main, bg=PANEL)
@@ -131,6 +101,7 @@ class HelpdeskApp:
             self.output.tag_config(state, foreground=color, font=(FONT, 10, "bold"))
         self.output.tag_config("heading", font=(FONT, 12, "bold"), spacing1=14)
         self.output.tag_config("item", lmargin2=110)
+        self.output.tag_config("detail", foreground=MUTED, lmargin2=110)
         self.open_page("dashboard")
 
     def button(self, parent, text, command, color):
@@ -154,15 +125,13 @@ class HelpdeskApp:
             button.config(bg=ACCENT if name == self.page else PANEL)
         self.title.config(text="Dashboard" if self.page == "dashboard" else MODULES[self.page][0])
 
-        totals = {"Passed": 0, "Failed": 0, "Warning": 0, "Unavailable": 0}
-        for name in CORE:
-            if name in self.report:
-                section = self.report[name]
-                for key, value in section["results"].items():
-                    state = check_status(key, value)
-                    if state:
-                        totals[state] += 1
-                totals["Warning"] += len(findings(name, section))
+        totals = {"Passed": 0, "Failed": 0, "Unavailable": 0}
+        warnings = set()  # a set, so the same finding is not counted twice
+        for name, section in self.report.items():
+            for state, number in count_checks(section).items():
+                totals[state] += number
+            warnings.update(findings(name, section))
+        totals["Warning"] = len(warnings)
         for state, label in self.counts.items():
             label.config(text=str(totals[state]))
 
@@ -179,21 +148,39 @@ class HelpdeskApp:
             self.render_module(self.page)
         self.output.config(state="disabled")
 
+    def updated_text(self, name):
+        """When a module was last run, and whether it is from an earlier run."""
+        section = self.report[name]
+        text = f"Last updated {section['checked_at'].replace('T', ' ')}"
+        if self.worker is not None and self.worker.is_alive():
+            return text + " (previous result, new run in progress)"
+        return text if name in self.last_run else text + " (from an earlier run)"
+
     def render_dashboard(self):
-        self.write("Module overview\n", "heading")
+        self.write("Module status\n", "heading")
         for name, (title, _) in MODULES.items():
-            self.line(module_status(name, self.report.get(name)), title)
-        self.write("\nClick Run Diagnostics to check system, network and hardware.\n"
-                   "Open a module on the left to see its details.\n")
+            section = self.report.get(name)
+            self.line(module_status(name, section), title)
+            if section:
+                c = count_checks(section)
+                detail = (f"{c['Passed']} passed, {c['Failed']} failed, "
+                          f"{c['Unavailable']} unavailable" if any(c.values())
+                          else "Information only, no pass/fail checks")
+                self.write(f"\t{detail}. {self.updated_text(name)}\n", "detail")
+        self.write("\nThe cards count individual checks from every module that has run. "
+                   "The list above gives one status per module.\n"
+                   "A passed check means that test succeeded. It does not prove the whole "
+                   "computer is healthy.\n"
+                   "Run Diagnostics here updates system, network and hardware only.\n")
 
     def render_module(self, name):
         section = self.report.get(name)
         if section is None:
             self.write("Not run yet. Click Run Diagnostics.\n")
             return
-        self.write(f"Checked at {section['checked_at'].replace('T', ' ')}\n")
+        self.write(self.updated_text(name) + "\n")
         if section["warnings"]:
-            title = "Possible explanations" if name.endswith("problem") else "Findings"
+            title = "Findings and possible explanations (not confirmed)"
             self.write(title + "\n", "heading")
             for warning in section["warnings"]:
                 self.line("Warning" if warning in findings(name, section) else None, warning)
@@ -226,6 +213,7 @@ class HelpdeskApp:
             self.root.after(200, self.check_done)
             return
         self.report.update(self.finished)
+        self.last_run = tuple(self.finished)
         self.render()
 
     def export(self):

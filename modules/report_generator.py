@@ -28,7 +28,10 @@ def clean_results(results):
     for key, value in results.items():
         if key.startswith("--- Top"):
             break  # the process list comes last, so stop here
-        cleaned[hide_ips(key)] = "[hidden]" if key in PRIVATE_FIELDS else hide_ips(value)
+        new_key, number = hide_ips(key), 2
+        while new_key in cleaned:  # two hidden IPs must not overwrite each other
+            new_key, number = f"{hide_ips(key)} ({number})", number + 1
+        cleaned[new_key] = "[hidden]" if key in PRIVATE_FIELDS else hide_ips(value)
     return cleaned
 
 
@@ -41,7 +44,9 @@ def build_report(sections, hide_private):
         results, warnings = section["results"], section["warnings"]
         if hide_private:
             results = clean_results(results)
-            warnings = [hide_ips(w) for w in warnings]
+            # Error text can contain file paths, which include the username.
+            warnings = ["Check failed to run (details hidden)" if w.startswith("Check failed to run")
+                        else hide_ips(w) for w in warnings]
         report["sections"][name] = {"checked_at": section["checked_at"], "results": results}
         report["failed_checks"] += [f"{key}: {value}" for key, value in results.items()
                                     if "FAIL" in str(value)]
@@ -56,13 +61,14 @@ def build_report(sections, hide_private):
 
 
 def to_text(report):
-    lines = ["IT HELPDESK DIAGNOSTIC REPORT", f"Created: {report['report_created']}"]
+    lines = ["IT HELPDESK DIAGNOSTIC REPORT", f"Created: {report['report_created']}",
+             f"Personal details hidden: {'Yes' if report['personal_details_hidden'] else 'No'}"]
     for name, section in report["sections"].items():
         lines += ["", f"== {name.replace('_', ' ').upper()} (checked {section['checked_at']}) =="]
         lines += [f"{key}: {value}" for key, value in section["results"].items()]
     for title, key in (("FAILED CHECKS", "failed_checks"),
                        ("UNAVAILABLE CHECKS (not proof of a fault)", "unavailable_checks"),
-                       ("POSSIBLE RECOMMENDATIONS", "recommendations")):
+                       ("POSSIBLE EXPLANATIONS AND RECOMMENDATIONS", "recommendations")):
         lines += ["", f"== {title} =="] + [f"- {item}" for item in report[key] or ["None recorded"]]
     return "\n".join(lines + ["", report["note"]])
 

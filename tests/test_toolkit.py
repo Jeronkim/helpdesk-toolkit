@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from modules import powershell, report_generator as report
 from modules import troubleshooting as troubleshooter
+from modules import status
 
 
 class ToolkitTests(unittest.TestCase):
@@ -31,6 +32,27 @@ class ToolkitTests(unittest.TestCase):
             results, _ = troubleshooter.troubleshoot_internet()
         self.assertEqual(results["1. Network adapter connected"], "UNAVAILABLE")
         self.assertEqual(results["4. Public IP replies"], "UNAVAILABLE")
+
+    def test_only_real_checks_are_counted(self):
+        section = {"results": {"CPU": "Ryzen", "Gateway ping": "Success, 0 ms",
+                               "Internet ping": "FAILED (no reply)"}, "warnings": []}
+        self.assertEqual(status.count_checks(section),
+                         {"Passed": 1, "Failed": 1, "Unavailable": 0})
+
+    def test_information_only_module_is_not_called_passed(self):
+        section = {"results": {"CPU": "Ryzen"}, "warnings": []}
+        self.assertEqual(status.module_status("system", section), "Collected")
+
+    def test_txt_and_json_hold_the_same_results(self):
+        sections = {"network": {"checked_at": "2026-01-01T10:00:00", "warnings": [],
+                    "results": {"Gateway ping 10.0.0.1": "Success, 1 ms",
+                                "Gateway ping 10.0.0.2": "FAILED (no reply)"}}}
+        data = report.build_report(sections, True)
+        text = report.to_text(data)
+        self.assertEqual(len(data["sections"]["network"]["results"]), 2)
+        for key, value in data["sections"]["network"]["results"].items():
+            self.assertIn(f"{key}: {value}", text)
+        self.assertIn("2026-01-01T10:00:00", text)
 
 
 if __name__ == "__main__":

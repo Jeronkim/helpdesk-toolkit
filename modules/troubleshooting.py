@@ -80,7 +80,10 @@ def troubleshoot_internet():
 
 def troubleshoot_slow_pc():
     info, findings = get_hardware_info()
-    if info and not findings:
+    unavailable = any("UNAVAILABLE" in str(value) for value in info.values())
+    if unavailable and not findings:
+        findings = ["Some readings were unavailable, so not every limit could be checked."]
+    elif info and not findings:
         findings = ["No limit was exceeded in this snapshot. Run it again while the PC is slow. "
                     "Startup programs, heat or a failing drive could also be involved."]
     return info, findings + ["These are possible explanations, not a confirmed diagnosis."]
