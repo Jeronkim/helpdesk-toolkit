@@ -11,16 +11,19 @@ CONFIG_SCRIPT = """
 @{
     configs = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" |
         Select-Object Description, IPAddress, IPSubnet, DefaultIPGateway, DNSServerSearchOrder)
-    adapters = @(Get-NetAdapter | ForEach-Object {
+    adapters = @(try { Get-NetAdapter | ForEach-Object {
         @{ name = $_.Name; status = "$($_.Status)"; description = $_.InterfaceDescription }
-    })
+    } } catch {})
 } | ConvertTo-Json -Depth 4
 """
 
 
 def ping(address):
-    """Ping once per try, up to 3 tries. Return (success, text)."""
-    address = str(ipaddress.ip_address(address))  # rejects anything that is not an IP
+    """Up to 3 tries. Return (True, False or None if unavailable; text)."""
+    try:
+        address = str(ipaddress.ip_address(address))  # rejects anything not an IP
+    except ValueError:
+        return None, "UNAVAILABLE (invalid address)"
     reply = run_powershell(f"""
 $p = New-Object System.Net.NetworkInformation.Ping
 foreach ($i in 1..3) {{
@@ -28,9 +31,9 @@ foreach ($i in 1..3) {{
     if ($r.Status -eq 'Success') {{ break }}
 }}
 @{{ ok = ($r.Status -eq 'Success'); ms = $r.RoundtripTime }} | ConvertTo-Json
-""")
+""", {"ok": bool, "ms": int})
     if not reply:
-        return False, "Could not run test"
+        return None, "UNAVAILABLE (test could not run)"
     if not reply["ok"]:
         return False, "FAILED (no reply)"
     return True, f"Success, {reply['ms']} ms"
@@ -38,7 +41,7 @@ foreach ($i in 1..3) {{
 
 def get_network_info():
     """Return (info, warnings)."""
-    data = run_powershell(CONFIG_SCRIPT)
+    data = run_powershell(CONFIG_SCRIPT, {"configs": list, "adapters": list})
     info, warnings, gateways = {}, [], []
     if not data:
         warnings.append("Could not read the network configuration from Windows.")
@@ -61,14 +64,15 @@ def get_network_info():
     for adapter in data.get("adapters", []):
         info[f"Adapter: {adapter['name']}"] = f"{adapter['status']} ({adapter['description']})"
 
-    if not gateways:
+    if not data:
+        info["Gateway ping"] = "UNAVAILABLE (configuration not read)"
+    elif not gateways:
         info["Gateway ping"] = "Skipped (no gateway found)"
-        if data:
-            warnings.append("No default gateway: the PC has no route to other networks.")
+        warnings.append("No default gateway: the PC has no route to other networks.")
     for gateway in dict.fromkeys(gateways):  # removes duplicates
         ok, text = ping(gateway)
         info[f"Gateway ping {gateway}"] = text
-        if not ok:
+        if ok is False:
             warnings.append(f"Gateway {gateway} did not answer. Possible causes: weak Wi-Fi, "
                             "bad cable, wrong IP settings, router problem, or ping blocked.")
 
@@ -82,7 +86,9 @@ def get_network_info():
         info[f"DNS lookup {TEST_DOMAIN}"] = "FAILED"
         dns_ok = False
 
-    if not internet_ok and dns_ok:
+    if internet_ok is None:
+        warnings.append("The internet ping could not be run, so it proves nothing.")
+    elif not internet_ok and dns_ok:
         warnings.append("Ping failed but DNS worked: ping may be blocked. Try a website.")
     elif not internet_ok:
         warnings.append("Ping and DNS both failed: internet access is likely down.")

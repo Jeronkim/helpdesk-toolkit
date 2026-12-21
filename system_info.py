@@ -27,7 +27,7 @@ def to_gb(number_of_bytes):
 
 def get_system_info():
     """Return (info, warnings)."""
-    windows = run_powershell(PS_SCRIPT)
+    windows = run_powershell(PS_SCRIPT, {"ram_bytes": int})
     drive = os.environ.get("SystemDrive", "C:") + "\\" if os.name == "nt" else "/"
     disk = shutil.disk_usage(drive)
     ram = windows.get("ram_bytes")
@@ -37,7 +37,7 @@ def get_system_info():
         "Operating system": windows.get("os_name") or platform.system(),
         "OS version": windows.get("os_version") or platform.version(),
         "CPU": (windows.get("cpu") or platform.processor() or "Unknown").strip(),
-        "Usable RAM": f"{to_gb(ram)} GB" if ram else "Unknown",
+        "Usable RAM": f"{to_gb(ram)} GB" if ram else "UNAVAILABLE",
         "Disk (system drive)": f"{to_gb(disk.free)} GB free of {to_gb(disk.total)} GB",
         "Architecture": platform.machine(),
         "Logged-in user": getpass.getuser(),
