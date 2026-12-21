@@ -1,5 +1,5 @@
 """Module 3: how busy the computer is right now."""
-from powershell import run_powershell
+from .powershell import run_powershell
 
 SCRIPT = """
 $os = Get-CimInstance Win32_OperatingSystem

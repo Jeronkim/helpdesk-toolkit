@@ -2,9 +2,8 @@
 import unittest
 from unittest.mock import patch
 
-import powershell
-import report
-import troubleshooter
+from modules import powershell, report_generator as report
+from modules import troubleshooting as troubleshooter
 
 
 class ToolkitTests(unittest.TestCase):
@@ -17,18 +16,18 @@ class ToolkitTests(unittest.TestCase):
         self.assertEqual(cleaned["Logged-in user"], "[hidden]")
 
     def test_missing_powershell_gives_no_data(self):
-        with patch("powershell.subprocess.run", side_effect=OSError):
+        with patch("modules.powershell.subprocess.run", side_effect=OSError):
             self.assertEqual(powershell.run_powershell("anything"), {})
 
     def test_wrong_output_is_rejected(self):
-        with patch("powershell.subprocess.run") as run:
+        with patch("modules.powershell.subprocess.run") as run:
             run.return_value.stdout = '{"count": "many"}'
             self.assertEqual(powershell.run_powershell("x", {"count": int}), {})
 
     def test_unreadable_data_is_unavailable_not_failed(self):
-        with patch("troubleshooter.run_powershell", return_value={}), \
-             patch("troubleshooter.ping", return_value=(None, "")), \
-             patch("troubleshooter.socket.getaddrinfo"):
+        with patch("modules.troubleshooting.run_powershell", return_value={}), \
+             patch("modules.troubleshooting.ping", return_value=(None, "")), \
+             patch("modules.troubleshooting.socket.getaddrinfo"):
             results, _ = troubleshooter.troubleshoot_internet()
         self.assertEqual(results["1. Network adapter connected"], "UNAVAILABLE")
         self.assertEqual(results["4. Public IP replies"], "UNAVAILABLE")

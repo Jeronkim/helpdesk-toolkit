@@ -2,7 +2,7 @@
 import ipaddress
 import socket
 
-from powershell import run_powershell
+from .powershell import run_powershell
 
 PUBLIC_IP = "8.8.8.8"      # Google Public DNS
 TEST_DOMAIN = "example.com"

@@ -5,7 +5,7 @@ import platform
 import shutil
 import socket
 
-from powershell import run_powershell
+from .powershell import run_powershell
 
 # PowerShell asks Windows for details and returns them as JSON text.
 PS_SCRIPT = """

@@ -1,9 +1,9 @@
 """Module 4: rule-based troubleshooting. Suggests causes, never confirms them."""
 import socket
 
-from hardware_info import get_hardware_info
-from network_info import CONFIG_SCRIPT, PUBLIC_IP, TEST_DOMAIN, ping
-from powershell import run_powershell
+from .hardware_diagnostics import get_hardware_info
+from .network_diagnostics import CONFIG_SCRIPT, PUBLIC_IP, TEST_DOMAIN, ping
+from .powershell import run_powershell
 
 ADAPTER_SCRIPT = """
 @{ adapters = @(Get-NetAdapter -Physical |

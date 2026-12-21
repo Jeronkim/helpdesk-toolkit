@@ -27,16 +27,19 @@ No third-party packages are needed.
 4. Click **Export Report**.
 
 ## Project structure
-| File | Purpose |
+| Path | Purpose |
 |---|---|
-| main.py | Entry point and dashboard |
-| powershell.py | Runs PowerShell and validates the output |
-| system_info.py | System information |
-| network_info.py | Network diagnostics |
-| hardware_info.py | Hardware resources |
-| troubleshooter.py | Troubleshooting rules |
-| report.py | Report export |
-| test_toolkit.py | Automated tests |
+| main.py | Entry point |
+| ui/dashboard.py | Window and navigation |
+| modules/system_info.py | System information |
+| modules/network_diagnostics.py | Network tests |
+| modules/hardware_diagnostics.py | Hardware resources |
+| modules/troubleshooting.py | Troubleshooting rules |
+| modules/report_generator.py | Report export |
+| modules/powershell.py | Shared PowerShell runner and output checks |
+| tests/ | Automated tests |
+| reports/ | Saved reports (created by the app, not uploaded) |
+| screenshots/ | Images for this README |
 
 ## Testing
 Run the automated tests with `python -m unittest -v`.
